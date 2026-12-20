@@ -189,7 +189,7 @@ function imageCandidates(urls) {
     return urls.map(url => url.startsWith('/covers/') ? host + url : host + '/remote?url=' + encodeURIComponent(url));
 }
 function workCover(row,onFailure,lazy=false){
-    const original=webUrl(row.cover)?row.cover:'';
+    const original=!isAv123Logo(row) && webUrl(row.cover)?row.cover:'';
     const match=row.source==='AV123' && /^https:\/\/123av\.com\/cn\/v\/([A-Za-z0-9_-]{1,160})$/.exec(row.url);
     let artwork=match?'/covers/123av/'+match[1]:'';
     if(artwork && original.startsWith('https://icdn.123av.me/'))

@@ -2,8 +2,6 @@ package org.javpilot.mobile;
 
 import java.util.HashSet;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import okhttp3.HttpUrl;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -12,9 +10,6 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
 final class Actresses {
-  private static final Pattern BACKGROUND =
-      Pattern.compile("url\\(\\s*['\"]?(https://[^'\"\\s)]+)");
-
   // The canonical profile URL is also the favorite ID, independent of page or tracking parameters.
   static String profile(Site site, String link) {
     HttpUrl url = HttpUrl.parse(link);
@@ -76,8 +71,8 @@ final class Actresses {
 
   static String avatar(Site site, Document doc) {
     if (site == Site.AV123) {
-      Matcher match = BACKGROUND.matcher(Catalog.attr(doc.selectFirst(".ahero__avatar"), "style"));
-      if (match.find()) return match.group(1);
+      String avatar = Catalog.background(doc.selectFirst(".ahero__avatar"));
+      if (!avatar.isEmpty()) return avatar;
     }
     return Catalog.picture(doc.selectFirst(
         "img.avatar[src*=/models/], .ahero__avatar img, img[src*=/actresses/], img[data-src*=/actresses/]"));

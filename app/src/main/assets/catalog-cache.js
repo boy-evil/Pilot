@@ -113,6 +113,10 @@ function saveClassification(detail, time) {
     return catalogDisk?.put('classifications', detail.url, detail.uncensored, time);
 }
 
+function isAv123Logo(row) {
+    return row.source === 'AV123' && row.cover === 'https://123av.com/assets/123av/logo-square.png';
+}
+
 // Pending requests are shared even when the memory LRU is full.
 function catalogCache(limit) {
     const ready = new Map(), pending = new Map();
@@ -137,10 +141,12 @@ function catalogCache(limit) {
                 catch { /* Storage may be unavailable. Keep the network path usable. */ }
             }
             if (old && name !== 'rankings') {
-                entry.data = old.data;
+                // Keep old 123AV details available offline, but use the list cover until refreshed.
+                const logo = name === 'details' && isAv123Logo(old.data);
+                entry.data = logo ? {...old.data, cover:''} : old.data;
                 entry.time = old.time;
                 const age = Date.now() - old.time;
-                if (age >= 0 && age < lifetime) return;
+                if (!logo && !old.offline && age >= 0 && age < lifetime) return;
                 if (current()) entry.onPreview?.();
             }
             let data;

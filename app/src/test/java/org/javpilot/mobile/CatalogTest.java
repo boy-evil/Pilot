@@ -119,6 +119,41 @@ public class CatalogTest {
   }
 
   @Test
+  public void av123DetailUsesPlayerPosterAndSidebarThumbnails() throws Exception {
+    String logo = "<meta property='og:image' content='/assets/123av/logo-square.png'>";
+    String poster = "https://icdn.123av.me/img2/s500/28/test-120/cover.jpg?6b27b9a6";
+    String thumb = "https://icdn.123av.me/img2/s360/ab/test-121/cover.jpg";
+    String player = "<div class='watch__main'><div class='player' style=\"background-image:url('"
+        + poster + "')\"></div></div>";
+    String sidebar = "<aside class='watch-side'><a class='vside' href='/cn/v/test-121'>"
+        + "<span class='vside__thumb' style='background-image: url(&quot;" + thumb + "&quot;)'"
+        + " data-preview='https://icdn.123av.me/preview/ab/test-121/preview.png?6b27a0e6'></span>"
+        + "</a></aside>";
+    String url = Site.AV123.root() + "/cn/v/test-120";
+    var doc = Jsoup.parse(logo + player + sidebar, url);
+    assertEquals(poster, Catalog.detailCover(Site.AV123, doc));
+    assertEquals(thumb, Catalog.relatedCards(Site.AV123, doc).getJSONObject(0).getString("cover"));
+    assertEquals("", Catalog.detailCover(Site.AV123, Jsoup.parse(logo + sidebar, url)));
+    assertEquals("", Catalog.detailCover(Site.AV123,
+        Jsoup.parse(logo + player.replace("icdn.123av.me", "icdn.123av.me.example"), url)));
+    assertEquals(poster, Catalog.detailCover(Site.AV123,
+        Jsoup.parse("<meta property='og:image' content='" + poster + "'>", url)));
+  }
+
+  @Test
+  public void av123LoaderKeepsPlayerCoverVersion() throws Exception {
+    String poster = "https://icdn.123av.me/img2/s500/28/test-120/cover.jpg?6b27b9a6";
+    okhttp3.OkHttpClient client = new okhttp3.OkHttpClient.Builder().addInterceptor(chain -> {
+      assertEquals(poster, chain.request().url().toString());
+      byte[] jpg = new byte[12];
+      jpg[0] = (byte) 0xff; jpg[1] = (byte) 0xd8; jpg[2] = (byte) 0xff;
+      return new okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+          .code(200).message("fixture").body(okhttp3.ResponseBody.create(jpg, null)).build();
+    }).build();
+    assertEquals("image/jpeg", Av123Artwork.load(client, "test-120", poster).mime());
+  }
+
+  @Test
   public void av123RecommendationsUseSidebarTitlesAndDistinctWorkLinks() throws Exception {
     String card = "<div class='card'><a href='/cn/v/test-119'>Other</a></div>";
     String link = "<a class='vside' href='/cn/v/test-120'>"

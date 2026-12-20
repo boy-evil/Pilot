@@ -11,12 +11,24 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 import java.util.LinkedHashSet;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import okhttp3.*;
 
 final class Av123Artwork {
   static final String PREFIX = "/covers/123av/";
   private static final String HOST = "icdn.123av.me";
+  private static final String CDN = "https://" + HOST + "/";
+  private static final String WORK = "[a-f0-9]{2}/[a-zA-Z0-9_-]{1,160}/";
+  private static final String VERSION = "(?:\\?[0-9a-fA-F]{1,32})?";
+  private static final Pattern COVER = Pattern.compile(
+      Pattern.quote(CDN) + "img2/(?:s\\d+/)?" + WORK + "cover(?:-t)?\\.(?:jpg|webp|png)" + VERSION);
+  private static final Pattern PREVIEW = Pattern.compile(
+      Pattern.quote(CDN) + "preview/" + WORK + "preview\\.png" + VERSION);
   private static final int MAX_BYTES = 8 * 1024 * 1024;
+
+  static boolean isCover(String asset) {
+    return asset != null && asset.length() < 512 && COVER.matcher(asset).matches();
+  }
 
   static String url(String slug, boolean preview) {
     if (!slug.matches("[A-Za-z0-9_-]{1,160}")) throw new IllegalArgumentException("作品地址无效");
@@ -24,7 +36,7 @@ final class Av123Artwork {
       // The CDN uses the first byte of the slug's MD5 as its directory name.
       byte prefix = MessageDigest.getInstance("MD5").digest(slug.getBytes(StandardCharsets.UTF_8))[0];
       String work = String.format(Locale.ROOT, "%02x/%s", prefix & 255, slug);
-      return "https://" + HOST + (preview ? "/preview/" + work + "/preview.png" : "/img2/s360/" + work + "/cover.jpg");
+      return CDN + (preview ? "preview/" + work + "/preview.png" : "img2/s360/" + work + "/cover.jpg");
     } catch (NoSuchAlgorithmException e) { throw new AssertionError(e); }
   }
 
@@ -38,12 +50,9 @@ final class Av123Artwork {
   static Image load(OkHttpClient client, String slug, String asset) throws IOException {
     String cover = url(slug, false);
     LinkedHashSet<String> candidates = new LinkedHashSet<>();
-    String cdn = "https://icdn.123av.me/";
-    String work = "[a-f0-9]{2}/[a-zA-Z0-9_-]{1,160}/";
-    String path = asset != null && asset.length() < 512 && asset.startsWith(cdn) ? asset.substring(cdn.length()) : "";
-    if (path.matches("img2/(?:s\\d+/)?" + work + "cover(?:-t)?\\.(?:jpg|webp|png)")) candidates.add(asset);
+    if (isCover(asset)) candidates.add(asset);
     candidates.add(cover);
-    if (path.matches("preview/" + work + "preview\\.png")) candidates.add(asset);
+    if (asset != null && asset.length() < 512 && PREVIEW.matcher(asset).matches()) candidates.add(asset);
     candidates.add(url(slug, true));
     for (String candidate : candidates) {
       Request req = new Request.Builder().url(candidate).header("User-Agent", Network.UA)
@@ -60,7 +69,7 @@ final class Av123Artwork {
             return new Image("image/png", bytes);
           if (new String(bytes, 0, 4, StandardCharsets.US_ASCII).equals("RIFF") &&
               new String(bytes, 8, 4, StandardCharsets.US_ASCII).equals("WEBP")) return new Image("image/webp", bytes);
-          if (candidate.startsWith(cdn + "preview/") && new String(bytes, 4, 4, StandardCharsets.US_ASCII).equals("ftyp"))
+          if (candidate.startsWith(CDN + "preview/") && new String(bytes, 4, 4, StandardCharsets.US_ASCII).equals("ftyp"))
             return firstFrame(bytes);
         }
       }

@@ -90,6 +90,29 @@ test('cold lists and details preview stale disk data, survive offline and retry 
     }
 });
 
+test('AV123 cached logos fall back to the list cover and refresh even before expiry', async () => {
+    const disk = storage();
+    const row = {source:'AV123', url:'https://123av.com/cn/v/test-120'};
+    const old = {...row, title:'Example', cover:'https://123av.com/assets/123av/logo-square.png'};
+    const cover = 'https://icdn.123av.me/img2/s500/28/test-120/cover.jpg?6b27b9a6';
+    const {app, calls, advance} = session(() => {
+        if (calls.length === 1) throw Error('offline');
+        return {...old, cover};
+    }, disk);
+    await disk.put('details', JSON.stringify([row.source, row.url]), old, app.Date.now());
+    const entry = app.cachedDetail(row);
+    assert.equal((await entry.job).cover, '');
+    assert.equal(entry.data.title, old.title);
+    assert.equal(entry.offline, true);
+
+    advance(minute);
+    assert.equal((await app.cachedDetail(row).job).cover, cover);
+    const warm = session(undefined, disk);
+    warm.advance(minute);
+    assert.equal((await warm.app.cachedDetail(row).job).cover, cover);
+    assert.equal(warm.calls.length, 0);
+});
+
 test('AV123 classifications outlive details, retain false, ignore unknown and expire after 180 days', async () => {
     const disk = storage();
     const first = session((method, row) => ({...row, uncensored:{a:true,b:false}[row.url]}), disk);

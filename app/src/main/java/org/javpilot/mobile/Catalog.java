@@ -16,6 +16,9 @@ import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
 final class Catalog {
+  private static final Pattern BACKGROUND =
+      Pattern.compile("url\\(\\s*['\"]?(https://[^'\"\\s)]+)");
+
   static final Pattern CODE =
       Pattern.compile("(?i)(?:FC2[-_ ]*(?:PPV[-_ ]*)?\\d{4,9}|[A-Z]{2,12}[-_]\\d{2,8})(?!\\d)");
 
@@ -30,6 +33,11 @@ final class Catalog {
   static String code(String input) {
     Matcher match = CODE.matcher(input);
     return match.find() ? match.group().toUpperCase(Locale.ROOT).replace('_', '-') : "";
+  }
+
+  static String background(Element node) {
+    Matcher match = BACKGROUND.matcher(attr(node, "style"));
+    return match.find() ? match.group(1) : "";
   }
 
   static String picture(Element node) {
@@ -71,7 +79,12 @@ final class Catalog {
       if (title.isEmpty()) title = attr(img, "alt");
       String id = code(url + " " + title + " " + card.text());
       if (title.isEmpty()) title = id.isEmpty() ? text(anchor) : id;
-      String cover = picture(img != null ? img : card.selectFirst("[data-preview]"));
+      String cover = "";
+      if (site == Site.AV123 && card.hasClass("vside")) {
+        String thumbnail = background(card.selectFirst(".vside__thumb"));
+        if (Av123Artwork.isCover(thumbnail)) cover = thumbnail;
+      }
+      if (cover.isEmpty()) cover = picture(img != null ? img : card.selectFirst("[data-preview]"));
       if (site == Site.AV123 && cover.isEmpty()) {
         String slug = url.substring(url.lastIndexOf('/') + 1);
         if (slug.length() <= 160) cover = Av123Artwork.url(slug, false);
@@ -217,6 +230,17 @@ final class Catalog {
     return cards(site, doc);
   }
 
+  static String detailCover(Site site, Document doc) {
+    if (site == Site.AV123) {
+      // The site's og:image is usually its logo. The player holds the work's poster.
+      String poster = background(doc.selectFirst(".watch__main .player[style]"));
+      if (Av123Artwork.isCover(poster)) return poster;
+    }
+    String cover = picture(doc.selectFirst(
+        "meta[property=og:image], a.bigImage, .video-cover img, .video-info img"));
+    return site == Site.AV123 && !Av123Artwork.isCover(cover) ? "" : cover;
+  }
+
   static JSONObject detail(Site site, String url) throws Exception {
     if (!site.accepts(url)) throw new IOException("作品地址无效");
     Document doc = page(site, url);
@@ -234,14 +258,12 @@ final class Catalog {
                 ".video-info .desc, .watch__desc-text, .video-description, .movie-panel-info,"
                     + " .movie .info"));
     if (desc.isEmpty()) desc = attr(doc.selectFirst("meta[name=description]"), "content");
-    Element image =
-        doc.selectFirst("meta[property=og:image], a.bigImage, .video-cover img, .video-info img");
     JSONObject work = new JSONObject()
         .put("source", site.name())
         .put("url", url)
         .put("title", title)
         .put("code", code(url + " " + title))
-        .put("cover", picture(image))
+        .put("cover", detailCover(site, doc))
         .put("description", desc)
         .put("actresses", Actresses.cast(site, doc))
         .put("related", relatedCards(site, doc));
